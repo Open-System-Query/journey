@@ -23,7 +23,7 @@ Inter-node latency affects only work that crosses a node boundary. Tight control
 
 ## Documentation
 
-- [Core architecture specification](Source/docs/specification/journey-specification.tex)
+- [Core architecture specification](Docs/journey-specification.pdf)
 
 Published PDFs are kept in [`Docs`](Docs). The editable LaTeX files remain in [`Source/docs`](Source/docs).
 
