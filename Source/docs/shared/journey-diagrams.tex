@@ -1,0 +1,267 @@
+\newcommand{\JourneyArchitectureModelDiagram}{%
+  \par\medskip
+  \noindent\begin{minipage}{\textwidth}
+  \centering
+  \resizebox{0.96\textwidth}{!}{%
+  \begin{tikzpicture}[
+    font=\sffamily\small,
+    layer/.style={draw=JourneyLine,fill=JourneyPale,rounded corners=2mm,minimum width=39mm,minimum height=17mm,align=center},
+    primary/.style={layer,draw=JourneyBlue,fill=JourneyMist,line width=0.9pt},
+    product/.style={layer,draw=JourneyGold,fill=JourneyGoldPale,line width=0.9pt},
+    flow/.style={-{Latex[length=2.2mm]},draw=JourneyBlue,line width=1pt},
+    relation/.style={{Latex[length=2mm]}-{Latex[length=2mm]},draw=JourneySlate,line width=0.8pt}
+  ]
+    \node[primary] (architecture) {Journey architecture\\rules and terminology};
+    \node[layer,right=11mm of architecture] (profile) {Implementation profile\\electrical and logical contract};
+    \node[layer,right=11mm of profile] (node) {Compute node\\physical implementation};
+    \node[product,right=11mm of node] (system) {Product system\\nodes and modules};
+    \node[layer,below=10mm of node] (module) {Product module\\specialized hardware};
+    \node[layer,below=10mm of system] (peer) {Peer compute node\\specialized role};
+    \draw[flow] (architecture) -- (profile);
+    \draw[flow] (profile) -- (node);
+    \draw[flow] (node) -- (system);
+    \draw[relation] (node) -- (module);
+    \draw[relation] (system) -- (peer);
+  \end{tikzpicture}%
+  }
+  \JourneyDiagramCaption{Journey separates architectural rules, implementation profiles, physical nodes and complete products}
+  \end{minipage}
+  \par\medskip
+}
+
+\newcommand{\JourneyNodeAnatomyDiagram}{%
+  \par\medskip
+  \noindent\begin{minipage}{\textwidth}
+  \centering
+  \resizebox{0.94\textwidth}{!}{%
+  \begin{tikzpicture}[
+    font=\sffamily\small,
+    block/.style={draw=JourneyLine,fill=white,rounded corners=1.4mm,minimum width=37mm,minimum height=13mm,align=center},
+    port/.style={draw=JourneyBlue,fill=JourneyMist,rounded corners=1mm,minimum width=26mm,minimum height=10mm,align=center},
+    outside/.style={draw=JourneyGold,fill=JourneyGoldPale,rounded corners=1.5mm,minimum width=33mm,minimum height=14mm,align=center},
+    path/.style={-{Latex[length=2mm]},draw=JourneyBlue,line width=0.9pt},
+    peerpath/.style={{Latex[length=2mm]}-{Latex[length=2mm]},draw=JourneyGold,line width=0.9pt}
+  ]
+    \node[block] (compute) at (0,18mm) {Processor and local control};
+    \node[block,right=6mm of compute] (memory) {Memory and storage};
+    \node[block,below=6mm of compute] (power) {Power, reset and recovery};
+    \node[block,right=6mm of power] (fabric) {Port control and data paths};
+    \node[port,below=9mm of power,xshift=-18mm] (p0) {Journey port};
+    \node[port,right=5mm of p0] (p1) {Journey port};
+    \node[port,right=5mm of p1] (p2) {Journey port};
+    \node[port,right=5mm of p2] (p3) {Journey port};
+    \node[draw=JourneyNavy,line width=1.1pt,rounded corners=3mm,fit=(compute)(memory)(power)(fabric)(p0)(p3),inner sep=5mm,label={[font=\sffamily\bfseries,text=JourneyNavy]above:Journey compute node}] (nodebox) {};
+    \node[outside,below=18mm of p0] (module) {Product module};
+    \node[outside,below=18mm of p2] (peer) {Peer node};
+    \node[outside,text width=34mm,minimum width=38mm,right=28mm of nodebox] (host) {Development or\\supervisor controller};
+    \draw[path] (compute) -- (power);
+    \draw[path] (memory) -- (fabric);
+    \draw[path] (power) -- (p0);
+    \draw[path] (fabric) -- (p2);
+    \draw[peerpath] (p0) -- (module);
+    \draw[peerpath] (p2) -- (peer);
+    \draw[peerpath] (nodebox.east) --
+      node[midway,above=1.4mm,fill=white,inner sep=1.2pt,font=\sffamily\scriptsize,align=center,text width=22mm]
+      {control and\\recovery}
+      (host.west);
+  \end{tikzpicture}%
+  }
+  \JourneyDiagramCaption{Functional structure of a Journey node. Exact functions are profile-defined}
+  \end{minipage}
+  \par\medskip
+}
+
+\newcommand{\JourneyFaultContainmentDiagram}{%
+  \par\medskip
+  \noindent\begin{minipage}{\textwidth}
+  \centering
+  \resizebox{0.94\textwidth}{!}{%
+  \begin{tikzpicture}[
+    font=\sffamily\small,
+    supervisor/.style={draw=JourneyGold,fill=JourneyGoldPale,rounded corners=1.5mm,minimum width=38mm,minimum height=13mm,align=center,line width=0.9pt},
+    healthy/.style={draw=JourneyBlue,fill=JourneyMist,rounded corners=1.5mm,minimum width=37mm,minimum height=18mm,align=center,line width=0.9pt},
+    affected/.style={draw=JourneyGold,fill=JourneyGoldPale,rounded corners=1.5mm,minimum width=37mm,minimum height=18mm,align=center,line width=0.9pt},
+    control/.style={{Latex[length=2mm]}-{Latex[length=2mm]},draw=JourneySlate,line width=0.85pt},
+    fault/.style={-{Latex[length=2mm]},draw=JourneyGold,line width=1pt,dashed}
+  ]
+    \node[supervisor] (s) {Supervisor\\policy and recovery};
+    \node[healthy,below left=17mm and 30mm of s] (a) {Control node\\local memory};
+    \node[affected,below=17mm of s] (b) {Application node\\local fault};
+    \node[healthy,below right=17mm and 30mm of s] (c) {Communication node\\local memory};
+    \node[draw=JourneyGold,fill=white,diamond,aspect=1.8,below=12mm of b,align=center] (f) {fault};
+    \draw[control] (s) -- node[above,sloped]{control} (a);
+    \draw[control] (s) -- node[right]{reset and recovery} (b);
+    \draw[control] (s) -- node[above,sloped]{control} (c);
+    \draw[fault] (f) -- (b);
+    \node[draw=JourneyLine,rounded corners=3mm,fit=(a),inner sep=4mm] {};
+    \node[draw=JourneyGold,rounded corners=3mm,fit=(b)(f),inner sep=4mm] {};
+    \node[draw=JourneyLine,rounded corners=3mm,fit=(c),inner sep=4mm] {};
+  \end{tikzpicture}%
+  }
+  \JourneyDiagramCaption{A node boundary can contain local memory and execution faults while a separate supervisor retains recovery authority}
+  \end{minipage}
+  \par\medskip
+}
+
+\newcommand{\JourneyCapabilityPlanesDiagram}{%
+  \par\medskip
+  \noindent\begin{minipage}{\textwidth}
+  \centering
+  \resizebox{0.94\textwidth}{!}{%
+  \begin{tikzpicture}[
+    font=\sffamily\small,
+    plane/.style={draw=JourneyLine,rounded corners=1.5mm,minimum width=115mm,minimum height=11mm,align=left,text width=105mm,inner xsep=5mm},
+    required/.style={plane,fill=JourneyMist,draw=JourneyBlue},
+    optional/.style={plane,fill=JourneyGoldPale,draw=JourneyGold},
+    plane label/.style={font=\sffamily\bfseries,text=JourneyNavy}
+  ]
+    \node[required] (power) {\textbf{Power plane}\quad supply, current limits, sequencing and safe removal};
+    \node[required,below=3mm of power] (control) {\textbf{Control plane}\quad presence, reset, boot mode, recovery and fault state};
+    \node[required,below=3mm of control] (discovery) {\textbf{Discovery plane}\quad identity, profile, version and declared capabilities};
+    \node[required,below=3mm of discovery] (data) {\textbf{Data plane}\quad ordinary communication selected by the implementation profile};
+    \node[optional,below=3mm of data] (media) {\textbf{Optional capability plane}\quad high-rate media, timing, isolation or profile-specific signals};
+    \node[plane label,left=7mm of power] {Required};
+    \node[plane label,left=7mm of media] {Profile};
+  \end{tikzpicture}%
+  }
+  \JourneyDiagramCaption{A useful interface model keeps power, control, discovery and data responsibilities explicit}
+  \end{minipage}
+  \par\medskip
+}
+
+\newcommand{\JourneyRecoverySequenceDiagram}{%
+  \par\medskip
+  \noindent\begin{minipage}{\textwidth}
+  \centering
+  \resizebox{0.96\textwidth}{!}{%
+  \begin{tikzpicture}[
+    font=\sffamily\small,
+    participant/.style={draw=JourneyBlue,fill=JourneyMist,rounded corners=1.5mm,minimum width=33mm,minimum height=9mm,align=center},
+    message/.style={-{Latex[length=2.1mm]},draw=JourneyBlue,thick},
+    response/.style={-{Latex[length=2.1mm]},draw=JourneyGold,thick},
+    work/.style={draw=JourneyLine,fill=PaperGrey,rounded corners=1mm,align=center,inner sep=3mm}
+  ]
+    \node[participant] at (0,0) {Operator or host};
+    \node[participant] at (6,0) {Supervisor node};
+    \node[participant] at (12,0) {Downstream node};
+    \draw[dashed,draw=JourneyLine] (0,-0.45) -- (0,-9.1);
+    \draw[dashed,draw=JourneyLine] (6,-0.45) -- (6,-9.1);
+    \draw[dashed,draw=JourneyLine] (12,-0.45) -- (12,-9.1);
+    \draw[message] (0,-1.1) -- node[above,fill=white,inner sep=1pt]{request node status} (6,-1.1);
+    \draw[message] (6,-2.1) -- node[above,fill=white,inner sep=1pt]{read identity and health} (12,-2.1);
+    \draw[response] (12,-3.1) -- node[above,fill=white,inner sep=1pt]{fault or no response} (6,-3.1);
+    \node[work] at (6,-4.25) {isolate unsafe power\\select recovery policy};
+    \draw[message] (6,-5.45) -- node[above,fill=white,inner sep=1pt]{reset and enter recovery} (12,-5.45);
+    \draw[message] (6,-6.45) -- node[above,fill=white,inner sep=1pt]{load verified firmware} (12,-6.45);
+    \draw[response] (12,-7.45) -- node[above,fill=white,inner sep=1pt]{boot and self-test result} (6,-7.45);
+    \draw[response] (6,-8.45) -- node[above,fill=white,inner sep=1pt]{restored or contained} (0,-8.45);
+  \end{tikzpicture}%
+  }
+  \JourneyDiagramCaption{A supervisor can recover a downstream node without depending on its normal application firmware}
+  \end{minipage}
+  \par\medskip
+}
+
+\newcommand{\JourneyScalePatternsDiagram}{%
+  \par\medskip
+  \noindent\begin{minipage}{\textwidth}
+  \centering
+  \resizebox{0.96\textwidth}{!}{%
+  \begin{tikzpicture}[
+    font=\sffamily\scriptsize,
+    nodebox/.style={draw=JourneyBlue,fill=JourneyMist,rounded corners=1.2mm,minimum width=20mm,minimum height=10mm,align=center},
+    module/.style={draw=JourneyLine,fill=JourneyPale,rounded corners=1mm,minimum width=17mm,minimum height=8mm,align=center},
+    supervisor/.style={draw=JourneyGold,fill=JourneyGoldPale,rounded corners=1.2mm,minimum width=24mm,minimum height=10mm,align=center},
+    link/.style={{Latex[length=1.8mm]}-{Latex[length=1.8mm]},draw=JourneySlate,line width=0.8pt},
+    group/.style={draw=JourneyLine,rounded corners=2mm,inner sep=4.5mm}
+  ]
+    \begin{scope}[xshift=0mm]
+      \node[nodebox] (a) {Node};
+      \node[module,below=8mm of a,xshift=-11mm] (am1) {Module};
+      \node[module,below=8mm of a,xshift=11mm] (am2) {Module};
+      \draw[link] (a) -- (am1);
+      \draw[link] (a) -- (am2);
+      \node[group,fit=(a)(am1)(am2),label={[font=\sffamily\bfseries,text=JourneyNavy]above:Single-node product}] {};
+    \end{scope}
+    \begin{scope}[xshift=46mm]
+      \node[nodebox] (b1) {Node A};
+      \node[nodebox,right=5mm of b1] (b2) {Node B};
+      \node[module,below=8mm of b1] (bm1) {Module};
+      \node[module,below=8mm of b2] (bm2) {Module};
+      \draw[link] (b1) -- (b2);
+      \draw[link] (b1) -- (bm1);
+      \draw[link] (b2) -- (bm2);
+      \node[group,fit=(b1)(b2)(bm1)(bm2),label={[font=\sffamily\bfseries,text=JourneyNavy]above:Peer composition}] {};
+    \end{scope}
+    \begin{scope}[xshift=129mm]
+      \node[supervisor] (s) {Supervisor};
+      \node[nodebox,below=10mm of s] (c2) {Worker};
+      \node[nodebox,left=4mm of c2] (c1) {Worker};
+      \node[nodebox,right=4mm of c2] (c3) {Worker};
+      \draw[link] (s) -- (c1);
+      \draw[link] (s) -- (c2);
+      \draw[link] (s) -- (c3);
+      \node[group,fit=(s)(c1)(c2)(c3),label={[font=\sffamily\bfseries,text=JourneyNavy]above:Managed multi-node system}] {};
+    \end{scope}
+  \end{tikzpicture}%
+  }
+  \JourneyDiagramCaption{Journey composition patterns can remain small or use several independently controlled nodes}
+  \end{minipage}
+  \par\medskip
+}
+
+\newcommand{\JourneyLifecycleDiagram}{%
+  \par\medskip
+  \noindent\begin{minipage}{\textwidth}
+  \centering
+  \resizebox{0.91\textwidth}{!}{%
+  \begin{tikzpicture}[
+    font=\sffamily\small,
+    stage/.style={draw=JourneyLine,fill=JourneyPale,rounded corners=1.5mm,minimum width=31mm,minimum height=13mm,align=center},
+    important/.style={stage,draw=JourneyBlue,fill=JourneyMist},
+    reuse/.style={stage,draw=JourneyGold,fill=JourneyGoldPale},
+    flow/.style={-{Latex[length=2mm]},draw=JourneyBlue,line width=0.9pt}
+  ]
+    \node[important] (spec) {Journey\\specification};
+    \node[stage,right=8mm of spec] (profile) {Implementation\\profile};
+    \node[stage,right=8mm of profile] (board) {Compute node\\design};
+    \node[stage,right=8mm of board] (product) {Product\\integration};
+    \node[reuse,right=8mm of product] (service) {Service, upgrade\\and reuse};
+    \draw[flow] (spec) -- (profile);
+    \draw[flow] (profile) -- (board);
+    \draw[flow] (board) -- (product);
+    \draw[flow] (product) -- (service);
+    \draw[flow] (service.south) -- ++(0,-9mm) -| node[below,pos=.42]{reuse the node or improve the specification} (spec.south);
+  \end{tikzpicture}%
+  }
+  \JourneyDiagramCaption{The compute node is treated as a reusable product asset rather than a disposable motherboard fragment}
+  \end{minipage}
+  \par\medskip
+}
+
+\newcommand{\JourneyUseCaseDiagram}{%
+  \par\medskip
+  \noindent\begin{minipage}{\textwidth}
+  \centering
+  \resizebox{0.92\textwidth}{!}{%
+  \begin{tikzpicture}[
+    font=\sffamily\small,
+    core/.style={draw=JourneyBlue,fill=JourneyNavy,text=white,rounded corners=2mm,minimum width=35mm,minimum height=18mm,align=center,font=\sffamily\bfseries},
+    case/.style={draw=JourneyLine,fill=JourneyPale,rounded corners=1.5mm,minimum width=38mm,minimum height=14mm,align=center},
+    niche/.style={case,draw=JourneyGold,fill=JourneyGoldPale},
+    link/.style={draw=JourneySlate,line width=0.8pt}
+  ]
+    \node[core] (j) {Journey\\architecture};
+    \node[case,above left=16mm and 25mm of j] (portable) {Portable and\\human-facing products};
+    \node[case,above=20mm of j] (control) {Embedded and\\industrial control};
+    \node[case,above right=16mm and 25mm of j] (appliance) {Network, storage\\and service appliances};
+    \node[niche,below left=16mm and 25mm of j] (lab) {Development, test\\and education};
+    \node[niche,below=20mm of j] (managed) {Managed multi-node\\systems};
+    \node[niche,below right=16mm and 25mm of j] (server) {Server and chassis\\subsystems};
+    \foreach \n in {portable,control,appliance,lab,managed,server}{\draw[link] (j) -- (\n);}
+  \end{tikzpicture}%
+  }
+  \JourneyDiagramCaption{The architecture describes a composition model and does not prescribe one product category}
+  \end{minipage}
+  \par\medskip
+}

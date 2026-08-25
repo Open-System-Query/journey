@@ -1,0 +1,1189 @@
+\documentclass[11pt,open=any,headings=normal]{scrreprt}
+\input{../shared/journey-metadata.tex}
+\input{../shared/journey-publication.sty}
+\input{../shared/journey-diagrams.tex}
+\hypersetup{
+  pdftitle={Journey: Core Architecture Specification},
+  pdfauthor={Dustin Hendriks},
+  pdfsubject={Normative requirements for Journey nodes, ports, modules, supervisors and systems},
+  pdfkeywords={Journey, architecture, compute node, modular hardware, conformance, recovery}
+}
+
+\begin{document}
+
+\JourneyTitlePage
+  {Core architecture specification}
+  {Requirements for nodes, ports, modules, supervisors and systems}
+  {Technical specification}
+
+\JourneyPublicationNotice{%
+This document defines the Journey architecture. Implementation profiles define exact interface requirements. Conformance requires this specification and an applicable profile.}
+
+\tableofcontents
+\clearpage
+
+\chapter{Purpose and scope}
+
+\section{Purpose}
+
+Journey is an architecture for expandable and modular compute nodes. It defines how reusable compute nodes, product modules and peer nodes form maintainable hardware systems through versioned interfaces and explicit control behavior.
+
+This specification defines:
+
+\begin{itemize}
+  \item the architectural rationale and intended system benefits;
+  \item the architectural model and stable terminology;
+  \item the responsibilities of nodes, ports, modules, supervisors and systems;
+  \item the contents and authority of implementation profiles;
+  \item discovery, compatibility and capability rules;
+  \item power, control, reset, recovery and lifecycle requirements;
+  \item composition, security, reliability and diagnostic requirements;
+  \item versioning, extensions, testing and conformance claims.
+\end{itemize}
+
+\section{Scope}
+
+This specification applies to hardware systems that claim Journey conformance. It is independent of processor architecture, operating system, board dimensions, connector family, manufacturing process and product category.
+
+An implementation profile narrows this general architecture into a testable interoperability contract. A product may implement more than one profile when each claim is explicit.
+
+\section{Out of scope}
+
+This specification does not define:
+
+\begin{itemize}
+  \item one mandatory processor, board layout or connector;
+  \item one mandatory data protocol for all implementations;
+  \item a distributed operating system or application framework;
+  \item automatic hot-plug, redundancy or safety certification;
+  \item product-specific mechanics, cooling, regulatory approval or user experience;
+  \item implementation-specific schematic, PCB or firmware requirements.
+\end{itemize}
+
+These matters may be defined by profiles, product specifications and applicable standards.
+
+\section{Normative language}
+
+The words \textsc{must} and \textsc{must not} state requirements. \textsc{should} states a recommendation that may have a documented exception. \textsc{may} states an option.
+
+Requirement boxes are normative. Explanatory text, diagrams and annexes are informative unless stated otherwise.
+
+\section{Document authority}
+
+This core specification defines architecture-level conformance. Profiles define exact interface behavior. Product specifications define implementation details. When documents conflict, the more specific document controls only within the authority explicitly delegated to it.
+
+\begin{requirement}{No profile override of architecture}
+An implementation profile MUST NOT weaken or contradict a requirement of this specification. A profile MAY add stricter requirements and MAY select among options explicitly permitted by this specification.
+\end{requirement}
+
+\begin{requirement}{Independent architecture}
+Journey conformance MUST NOT depend on access to an unpublished implementation, private schematic, proprietary board file or undocumented behavior.
+\end{requirement}
+
+\section{Conformance claims}
+
+\begin{requirement}{Conformance statement}
+An entity claiming Journey conformance MUST identify the applicable specification release, conformance class, profile and profile version. It MUST state known limitations and the test evidence covered by the claim.
+\end{requirement}
+
+\begin{requirement}{No implied conformance}
+Use of Journey terminology, connectors, artwork or compatible components MUST NOT be presented as conformance unless the applicable requirements and profile tests have been satisfied.
+\end{requirement}
+
+\chapter{Architectural rationale}
+
+\section{Problem addressed}
+
+Many application processors start through several dependent stages: memory initialization, privileged firmware, a bootloader, an operating-system kernel, hardware descriptions, drivers, storage and system services. Board-specific components and compatibility layers may remain across several hardware generations. Each layer may be justified, but together they form one large failure, update and recovery domain. Reliable startup depends on every required layer reaching a valid state.
+
+This model is useful when software requires large shared memory or an established application ecosystem. Journey does not exclude it. It allows that complexity to remain inside a node without making the node responsible for every control, timing and recovery function in the system.
+
+Journey divides a system into explicit node, communication, control and recovery domains. A node may use bare-metal firmware, an RTOS, a general-purpose operating system or specialized processing. Each role can use the smallest suitable execution model.
+
+\section{Benefits of node boundaries}
+
+A well-designed node boundary can provide:
+
+\begin{description}
+  \JourneyDescriptionItem{Fault containment}
+  Local memory corruption, watchdog reset or invalid application state does not directly modify another node's local memory.
+
+  \JourneyDescriptionItem{Independent recovery}
+  A supervisor can isolate, reset or restore a failed node without requiring its normal application to run.
+
+  \JourneyDescriptionItem{Smaller local systems}
+  A node carries only the boot, runtime, drivers and services needed for its declared role.
+
+  \JourneyDescriptionItem{Timing locality}
+  Time-sensitive control and tightly coupled state remain within one node, where scheduling and interrupt behavior can be measured locally.
+
+  \JourneyDescriptionItem{Independent lifecycle}
+  Nodes and modules can be updated, replaced, qualified and reused according to their own hardware and software lifecycles.
+
+  \JourneyDescriptionItem{Proportional power}
+  Essential supervision may remain active while higher-power nodes are stopped, isolated or started only when required.
+
+  \JourneyDescriptionItem{Heterogeneous execution}
+  Different node roles may use different processors, operating systems, accelerators or trust models behind a common profile boundary.
+\end{description}
+
+\JourneyFaultContainmentDiagram
+
+A physical boundary is not automatically a containment boundary. Faults may still propagate through power, control signals, malformed messages, shared storage, thermal coupling or common firmware. Profiles and product specifications must identify and test the paths that are intended to remain isolated.
+
+\section{Boot, update and recovery}
+
+A simple node may start from one firmware image and a small local runtime. A more capable node may retain a staged boot process, large operating system and filesystem. Journey permits both.
+
+The architectural benefit is that each boot chain is local to one node. Its firmware-loading and recovery path is documented by the profile, and a separate supervisor may restore it without running the failed node's normal software. A complex node can therefore be replaced or recovered without making its boot process the recovery foundation for the complete system.
+
+\section{Execution and communication model}
+
+Journey is not a transparent shared-memory multiprocessing architecture. It does not assume cache coherence, unrestricted remote memory access or one process spanning several nodes.
+
+Inter-node latency is paid only when work crosses a node boundary. It does not slow a control loop, task or data path that remains local. Tight loops, high-rate buffers and frequently shared state should therefore remain on the node that owns them.
+
+Systems normally contain separable responsibilities such as supervision, control, communication, storage, user interaction, sensing and specialized processing. Journey assigns a complete responsibility and its working state to a node. Nodes exchange bounded commands, events, streams or objects instead of remote memory operations.
+
+Link latency, bandwidth and serialization remain real engineering costs. They are measured against the messages that cross the boundary. A workload that depends on continuous fine-grained shared-memory access should remain within one node or use a profile designed for that bandwidth.
+
+\section{Reliability model}
+
+Journey does not assume that software can be made free of defects. It reduces the amount of state and authority affected by one defect. Reliability comes from:
+
+\begin{itemize}
+  \item small and declared responsibility sets;
+  \item local timing and resource budgets;
+  \item defensive validation at every node boundary;
+  \item independent reset, recovery and update paths;
+  \item bounded retries and defined degraded states;
+  \item test evidence for the claimed containment behavior.
+\end{itemize}
+
+Hardware memory protection inside a node remains valuable. A node boundary adds another layer by separating local memory, execution and reset state. The two methods may be used together.
+
+\section{Openness and longevity}
+
+Journey profiles publish the system boundary instead of relying on undocumented board wiring or recovery behavior. Vendor-specific boot, driver or firmware dependencies may still exist inside a node, but another conformant node can replace it without redefining the complete product.
+
+This does not make every implementation open. It keeps compatibility, control and recovery requirements independent of one implementation.
+
+\section{Storage and memory}
+
+Persistent storage can hold firmware, resources, logs, staged updates and application data. It is not assumed to provide the latency, bandwidth, endurance or access semantics of working memory. A profile that uses paging, remote memory or storage-backed execution must define and test the resulting performance, integrity and wear behavior.
+
+Journey normally scales working capacity by assigning memory near the node that performs the work, then moving bounded data across declared links.
+
+\section{When Journey is appropriate}
+
+Journey is useful when a system benefits from independent failure domains, predictable local execution, component reuse, staged power, heterogeneous processing or long service life.
+
+It may be the wrong choice when the workload cannot be partitioned without excessive communication, when connector and board cost dominate, or when one integrated platform already provides the required reliability and lifecycle. The architecture requires measured justification for each boundary.
+
+\chapter{Terms and architectural model}
+
+\section{Terms}
+
+\begin{definitionbox}{Journey architecture}
+The common model, responsibilities and conformance requirements defined by this specification.
+\end{definitionbox}
+
+\begin{definitionbox}{Implementation profile}
+A versioned contract that defines exact mechanical, electrical, power, control, discovery, data, recovery and test requirements for an interoperable group of implementations.
+\end{definitionbox}
+
+\begin{definitionbox}{Compute node}
+A reusable hardware unit that contains compute resources and can be controlled as an identifiable part of a Journey system.
+\end{definitionbox}
+
+\begin{definitionbox}{Journey port}
+A connection point that implements one or more declared Journey profiles.
+\end{definitionbox}
+
+\begin{definitionbox}{Module}
+Hardware connected through a Journey port to provide a product function, interface, resource or specialized capability.
+\end{definitionbox}
+
+\begin{definitionbox}{Peer node}
+A compute node connected to another compute node as an independently controlled participant in the same system.
+\end{definitionbox}
+
+\begin{definitionbox}{Supervisor}
+A node, controller or tool with explicitly granted authority to observe or control another node's power, reset, boot, recovery or update state.
+\end{definitionbox}
+
+\begin{definitionbox}{Journey system}
+A product or assembly containing at least one conformant compute node and the modules, peer nodes, supervisors and supporting hardware required for its intended operation.
+\end{definitionbox}
+
+\begin{definitionbox}{Capability}
+A declared behavior, resource or limit that an implementation provides or requires.
+\end{definitionbox}
+
+\begin{definitionbox}{Control path}
+The signals and protocol behavior used to determine presence, control power, assert reset, select boot state, report faults or request another defined state.
+\end{definitionbox}
+
+\begin{definitionbox}{Recovery path}
+The minimum control and data path required to restore a node when its normal application firmware is unavailable or invalid.
+\end{definitionbox}
+
+\begin{definitionbox}{Authority}
+The documented permission of an entity to perform a control, update, recovery or policy decision.
+\end{definitionbox}
+
+\section{Architecture levels}
+
+Journey separates the common architecture, implementation profiles, physical components and complete systems.
+
+\JourneyArchitectureModelDiagram
+
+\begin{requirement}{Declared level}
+Every normative requirement outside this core specification MUST identify whether it belongs to an implementation profile, a component specification or a product specification.
+\end{requirement}
+
+\begin{requirement}{Profile binding}
+A conformant node, port or module MUST identify every implementation profile and profile version for which it claims conformance.
+\end{requirement}
+
+\begin{requirement}{Implementation independence}
+Two independently developed implementations that claim the same profile MUST be able to determine compatibility and reach a safe result using only published requirements and declared information.
+\end{requirement}
+
+\section{Responsibilities}
+
+\begin{tabularx}{\textwidth}{@{}B{36mm}Y@{}}
+\toprule
+\JourneyTableHeader{Entity} & \JourneyTableHeader{Primary responsibility} \\
+\midrule
+Profile authority & Define a complete, versioned and testable interface contract. \\
+Node & Own local compute state and expose only declared capabilities and control behavior. \\
+Port & Preserve the mechanical, electrical and logical contract of its declared profile. \\
+Module & Remain within declared limits and provide safe, identifiable product functionality. \\
+Supervisor & Apply product policy and exercise only its granted control authority. \\
+System integrator & Define topology, trust, power, thermal, lifecycle and failure policy. \\
+Test authority & Produce repeatable evidence for the conformance claim being made. \\
+\bottomrule
+\end{tabularx}
+
+\begin{requirement}{Explicit responsibility}
+A Journey system MUST assign ownership for power control, reset, recovery, update authority, compatibility decisions and fault handling. Essential behavior MUST NOT depend on an undocumented assumption that another component will act.
+\end{requirement}
+
+\chapter{Architectural principles}
+
+\section{Reusable compute boundary}
+
+Journey treats the compute node as a reusable system component. Product-specific hardware should remain outside the common node unless placing it inside is required by the declared node role or profile.
+
+\begin{requirement}{Reusable identity}
+A compute node MUST have an identity, hardware revision and declared profile support that remain meaningful outside one product assembly.
+\end{requirement}
+
+\begin{requirement}{Product independence}
+A general-purpose Journey node MUST NOT require undocumented product-specific circuitry for safe startup, discovery, reset or recovery.
+\end{requirement}
+
+\section{Documented interfaces}
+
+\begin{requirement}{No undocumented dependency}
+Essential operation, compatibility or recovery MUST NOT depend on a reserved signal, test pad, timing assumption, firmware side effect or mechanical condition that is absent from the applicable profile or component specification.
+\end{requirement}
+
+\begin{requirement}{Complete boundary}
+The applicable profile MUST define every externally visible condition needed for safe connection, initialization, normal use, shutdown and fault handling.
+\end{requirement}
+
+\section{Safe defaults}
+
+\begin{requirement}{Unknown connection}
+An unknown, absent, incompatible or unresponsive connection MUST remain in a profile-defined safe state. A system MUST NOT enable unrestricted power or privileged communication by guessing compatibility.
+\end{requirement}
+
+\begin{requirement}{Unpowered behavior}
+A node, port or module MUST meet the profile's limits when either side is unpowered. It MUST NOT cause unsafe back-powering, invalid drive states or damage through an external signal.
+\end{requirement}
+
+\section{Recoverability}
+
+\begin{requirement}{Defined recovery}
+A conformant compute node MUST provide the recovery behavior required by its declared profile. The recovery path MUST be documented independently of normal application operation.
+\end{requirement}
+
+\begin{requirement}{Recovery independence}
+When a profile requires out-of-band recovery, entry into recovery MUST NOT depend on successful execution of the normal application firmware.
+\end{requirement}
+
+\section{Composition}
+
+\begin{requirement}{Composable roles}
+A system MAY use one node or multiple nodes. Each node MUST have a declared role, authority and dependency set sufficient to determine startup and failure behavior.
+\end{requirement}
+
+\begin{requirement}{Bounded failure}
+The system specification MUST describe how the failure, removal or reset of each node or module affects power, data, control and recovery of the remaining system.
+\end{requirement}
+
+\begin{requirement}{Containment objective}
+Every node boundary intended to contain faults MUST identify the fault classes it contains and every power, control, data, storage, thermal and mechanical path through which a fault may propagate.
+\end{requirement}
+
+\begin{requirement}{Independent recovery claim}
+A product claiming independent node recovery MUST demonstrate that the supervisor and required recovery path remain operational when the affected node's normal firmware is unavailable or invalid.
+\end{requirement}
+
+\begin{requirement}{No implicit shared memory}
+A multi-node system MUST NOT assume coherent shared memory, transparent remote memory access or process-local behavior across a node boundary unless the applicable profile defines and tests that capability.
+\end{requirement}
+
+\section{Appropriate modularity}
+
+\begin{requirement}{Interface justification}
+A product claiming architectural conformance SHOULD document why each Journey boundary improves reuse, replacement, independent evolution, fault containment, testability or another stated product objective.
+\end{requirement}
+
+Journey does not require a modular boundary when a fixed local connection is safer, smaller, cheaper and unlikely to change independently.
+
+\chapter{Implementation profiles}
+
+\section{Purpose}
+
+An implementation profile turns the architecture into an interoperable hardware contract. A profile is normative for every implementation that claims it.
+
+\begin{requirement}{Profile completeness}
+A profile MUST define its scope, identifier, version, roles, mechanical interface, electrical limits, power states, control behavior, discovery, data behavior, recovery, security assumptions and conformance tests.
+\end{requirement}
+
+\begin{requirement}{Profile availability}
+Every profile required for a public conformance claim MUST be available in a stable form sufficient for independent implementation and testing.
+\end{requirement}
+
+\section{Mechanical definition}
+
+\begin{requirement}{Mechanical contract}
+A profile MUST define connector family, contact mapping, orientation, keying, retention, keep-outs, mating assumptions and any conditions required for insertion, removal or replacement.
+\end{requirement}
+
+\begin{requirement}{Incorrect mating}
+A profile MUST state how incorrect orientation, incomplete insertion and use of a nonconforming connection are prevented, detected or kept electrically safe.
+\end{requirement}
+
+\section{Electrical definition}
+
+\begin{requirement}{Electrical limits}
+A profile MUST define voltage ranges, current limits, logic thresholds, direction, pull states, leakage, sequencing, protection assumptions and behavior while either side is unpowered.
+\end{requirement}
+
+\begin{requirement}{Signal ownership}
+Every signal or logical channel MUST have a defined owner, direction rule or arbitration method for each relevant state.
+\end{requirement}
+
+\section{Required and optional capabilities}
+
+\begin{requirement}{Required capability}
+A capability required for profile conformance MUST have complete behavior and a corresponding conformance test.
+\end{requirement}
+
+\begin{requirement}{Optional capability}
+An optional capability MUST be discoverable or statically declared before use. Its absence MUST NOT make required profile behavior unsafe.
+\end{requirement}
+
+\begin{requirement}{No optional redefinition}
+An optional capability MUST NOT redefine the meaning of a required capability. A conflicting meaning requires a new profile or profile version.
+\end{requirement}
+
+\section{Profile roles}
+
+\begin{requirement}{Role definition}
+A profile MUST identify each connection role and the behavior permitted for that role. An implementation MUST NOT exercise a role it does not declare.
+\end{requirement}
+
+\begin{requirement}{Role compatibility}
+If two role combinations cannot interoperate safely, the profile MUST define a mechanically, electrically or logically enforceable rejection path.
+\end{requirement}
+
+\section{Profile authority}
+
+\begin{requirement}{Profile change control}
+A profile release MUST have a stable identifier, publication date, change history and responsible authority. Published requirements MUST NOT be replaced silently.
+\end{requirement}
+
+\begin{requirement}{Testable language}
+Profile requirements MUST be objective enough for an independent conformance test. Words such as suitable, adequate or fast MUST be accompanied by measurable conditions when they affect interoperability.
+\end{requirement}
+
+\chapter{Compute-node requirements}
+
+\section{Identity}
+
+\begin{requirement}{Node identity}
+A compute node MUST expose or carry a stable implementation identity, hardware revision and declared profile support through the mechanism required by each profile.
+\end{requirement}
+
+\begin{requirement}{Identity availability}
+Identity needed to make a safe compatibility decision MUST be available before unrestricted power or privileged operation is enabled.
+\end{requirement}
+
+\section{Local state}
+
+\begin{requirement}{Defined states}
+A node specification MUST define its off, safe, initialization, normal, reset, recovery, update and fault states where applicable. It MUST define permitted transitions between them.
+\end{requirement}
+
+\begin{requirement}{Observable result}
+When a profile requires supervision, a node MUST expose enough state to distinguish successful boot, recovery mode, update progress, reset and material failure.
+\end{requirement}
+
+\section{Power}
+
+\begin{requirement}{Node power envelope}
+A node MUST state its required rails, voltage tolerance, peak and sustained current, inrush behavior, sequencing, sleep states and externally supplied power conditions.
+\end{requirement}
+
+\begin{requirement}{Power-fault behavior}
+A node MUST enter or remain in a profile-defined safe state when power is outside declared limits. It MUST NOT report normal operation when essential rails are invalid.
+\end{requirement}
+
+\section{Reset and boot}
+
+\begin{requirement}{Deterministic reset}
+Reset behavior MUST be defined for power-on reset, external reset, watchdog reset and profile-required supervisor reset. The resulting boot state MUST be observable where the profile requires it.
+\end{requirement}
+
+\begin{requirement}{Boot selection}
+Any externally selectable boot or recovery mode MUST have defined sampling, hold-time, release and invalid-state behavior.
+\end{requirement}
+
+\section{Recovery and update}
+
+\begin{requirement}{Recoverable firmware}
+A node MUST provide the firmware-loading or recovery mechanism required by its profile and MUST document the minimum hardware and software needed to use it.
+\end{requirement}
+
+\begin{requirement}{Interrupted update}
+A node specification MUST define the result of power loss, reset or communication failure during an update. It MUST identify how a recoverable state is restored.
+\end{requirement}
+
+\section{Debug and production state}
+
+\begin{requirement}{Debug policy}
+A node specification MUST state which debug functions exist, which remain available in production and how privileged debug access is controlled.
+\end{requirement}
+
+\begin{requirement}{Production test}
+A node intended for production MUST provide a documented method to verify identity, power, reset, recovery, required ports and essential local resources.
+\end{requirement}
+
+\JourneyNodeAnatomyDiagram
+
+\chapter{Port and module requirements}
+
+\section{Port declaration}
+
+\begin{requirement}{Port identity}
+Each port MUST identify the profile, profile version and role combinations it supports through product documentation and any discovery mechanism required by the profile.
+\end{requirement}
+
+\begin{requirement}{Port consistency}
+Ports presented as equivalent on one product MUST implement the same required behavior. Material differences MUST be visible in labeling, discovery and product documentation.
+\end{requirement}
+
+\section{Safe connection}
+
+\begin{requirement}{Inactive safe state}
+A port MUST remain in its profile-defined safe state until the conditions for enabling power, control and data have been met.
+\end{requirement}
+
+\begin{requirement}{External protection}
+A port specification MUST define the protection expected for electrostatic discharge, overvoltage, overcurrent, short circuit, reverse current and invalid drive conditions.
+\end{requirement}
+
+\begin{requirement}{No hidden supply path}
+A port or module MUST NOT energize another rail through a signal or protection path beyond the limits stated by the profile.
+\end{requirement}
+
+\section{Module behavior}
+
+\begin{requirement}{Module identity}
+A module MUST provide the identity, revision, profile and capability information required for a safe compatibility decision.
+\end{requirement}
+
+\begin{requirement}{Module safe default}
+A module MUST remain electrically safe before discovery and enablement. Outputs that could conflict with the connected port MUST remain inactive or within profile-defined limits.
+\end{requirement}
+
+\begin{requirement}{Module resource declaration}
+A module MUST declare required power, data paths, control behavior and optional capabilities using the mechanism defined by the profile.
+\end{requirement}
+
+\begin{requirement}{Module fault behavior}
+A module specification MUST define its response to loss of communication, reset, undervoltage, overcurrent and supervisor disable where applicable.
+\end{requirement}
+
+\section{Insertion and removal}
+
+\begin{requirement}{No implied hot-plug}
+A connection MUST NOT be described as hot-pluggable unless the profile defines live insertion and removal and both connected implementations claim and pass that capability.
+\end{requirement}
+
+\begin{requirement}{Removal sequence}
+When controlled removal is supported, the system MUST stop affected transfers, place outputs in safe states and remove or isolate power in the order required by the profile.
+\end{requirement}
+
+\JourneyCapabilityPlanesDiagram
+
+\chapter{Discovery and compatibility}
+
+\section{Discovery}
+
+\begin{requirement}{Discovery before use}
+A system MUST obtain the identity and capability information required by the applicable profile before enabling behavior that depends on compatibility.
+\end{requirement}
+
+\begin{requirement}{Bounded discovery}
+Discovery MUST have defined size, timing, retry and failure limits. Missing or malformed discovery data MUST result in a safe, diagnosable outcome.
+\end{requirement}
+
+\begin{requirement}{Authoritative fields}
+The profile MUST distinguish authoritative compatibility fields from descriptive information. A system MUST NOT base an electrical safety decision on untrusted free-form text.
+\end{requirement}
+
+\section{Compatibility outcomes}
+
+A compatibility decision has one of the following outcomes:
+
+\begin{tabularx}{\textwidth}{@{}B{42mm}Y@{}}
+\toprule
+\JourneyTableHeader{Outcome} & \JourneyTableHeader{Required interpretation} \\
+\midrule
+Compatible & All required behavior is supported and normal enablement may continue. \\
+Compatible with limits & A documented subset is safe and useful; unavailable behavior remains disabled. \\
+Update required & Hardware compatibility exists, but an identified firmware or configuration step is required first. \\
+Incompatible & The connection remains safe and diagnostics identify the reason. \\
+Indeterminate & Required information is missing or invalid; the connection is treated as incompatible until resolved. \\
+\bottomrule
+\end{tabularx}
+
+\begin{requirement}{Explicit outcome}
+A system MUST produce one explicit compatibility outcome before normal use. It MUST NOT treat indeterminate compatibility as compatible.
+\end{requirement}
+
+\begin{requirement}{Limited compatibility}
+When a system permits limited compatibility, it MUST identify the enabled subset and MUST keep unsupported power, signals and functions disabled.
+\end{requirement}
+
+\section{Capability negotiation}
+
+\begin{requirement}{Mutual limits}
+Negotiated behavior MUST remain within the declared limits of both connected implementations and the product policy.
+\end{requirement}
+
+\begin{requirement}{No silent upgrade}
+A system MUST NOT begin using a newly discovered privileged or high-power capability without applying the profile's authorization and transition rules.
+\end{requirement}
+
+\section{Cached information}
+
+\begin{requirement}{Cache binding}
+Cached identity or capability information MUST be bound to enough stable identity and revision data to avoid applying it to a different or changed component.
+\end{requirement}
+
+\begin{requirement}{Revalidation}
+A system MUST revalidate cached compatibility when the profile, component revision, product policy or relevant firmware state changes.
+\end{requirement}
+
+\chapter{Power, control and lifecycle}
+
+\section{Power model}
+
+\begin{requirement}{Power direction}
+Every power path MUST have a defined source, sink, direction rule, voltage range, current limit and disabled behavior.
+\end{requirement}
+
+\begin{requirement}{Hardware enforcement}
+Safety-critical voltage, current, reverse-current and sequencing limits MUST be enforced by suitable hardware. Software declarations MUST NOT be the only protection against electrical damage.
+\end{requirement}
+
+\begin{requirement}{System power budget}
+A system MUST account for steady-state load, startup load, inrush, simultaneous transitions and fault current for every enabled node and module.
+\end{requirement}
+
+\begin{requirement}{Power ownership}
+When more than one entity can influence a power path, the system specification MUST define arbitration and the final authority for enable, disable and fault response.
+\end{requirement}
+
+\begin{requirement}{Retained supervision}
+When a product claims staged or independent node power control, the control, diagnostic and recovery functions required to restore a disabled node MUST remain available from an independent power domain or an explicitly documented external tool.
+\end{requirement}
+
+\section{Startup}
+
+The profile defines exact startup timing. A conformant system follows this general order:
+
+\begin{enumerate}
+  \item hold unknown connections in a safe state;
+  \item detect presence using the profile-defined method;
+  \item acquire identity and capabilities;
+  \item determine compatibility and power budget;
+  \item enable only the approved power and signal subset;
+  \item release reset or select the required boot state;
+  \item establish data paths;
+  \item verify and record the resulting state.
+\end{enumerate}
+
+\begin{requirement}{Startup ordering}
+A system MUST follow every ordering and timing constraint defined by the applicable profile and component specifications.
+\end{requirement}
+
+\begin{requirement}{Startup timeout}
+Every supervised startup phase MUST have a bounded timeout and a defined safe result when the expected state is not reached.
+\end{requirement}
+
+\section{Control}
+
+\begin{requirement}{Control ownership}
+Reset, boot selection, enable, wake, interrupt and fault signals MUST have defined owners and valid behavior for every relevant power state.
+\end{requirement}
+
+\begin{requirement}{No control contention}
+Connected entities MUST NOT drive a shared control path in conflicting directions or states. Shared control requires profile-defined arbitration.
+\end{requirement}
+
+\section{Shutdown and removal}
+
+\begin{requirement}{Orderly shutdown}
+An orderly shutdown MUST stop or reconcile affected transfers, preserve required state, place outputs in safe conditions and disable power in the required order.
+\end{requirement}
+
+\begin{requirement}{Forced shutdown}
+A product specification MUST define when a supervisor may force shutdown and how data loss, incomplete updates and downstream dependencies are handled.
+\end{requirement}
+
+\begin{requirement}{Replacement state}
+After replacement, the system MUST repeat the compatibility decision. It MUST NOT assume that a mechanically identical component has the same identity, revision or capabilities.
+\end{requirement}
+
+\chapter{Data paths and topology}
+
+\section{Data behavior}
+
+\begin{requirement}{Defined data path}
+Every required data path MUST define protocol, roles, initialization, addressing or selection, limits, error handling and behavior during reset or power transitions.
+\end{requirement}
+
+\begin{requirement}{Resource arbitration}
+A shared data resource MUST have a profile-defined owner, arbitration method or scheduling rule. Contention MUST produce a bounded and diagnosable outcome.
+\end{requirement}
+
+\begin{requirement}{Error containment}
+Malformed, delayed, repeated or missing data MUST NOT cause an implementation to violate electrical limits or enter an undefined privileged state.
+\end{requirement}
+
+\section{Topology}
+
+\begin{requirement}{Topology declaration}
+A product specification MUST identify every node, module, port and control relationship needed to understand startup, operation, update and failure behavior.
+\end{requirement}
+
+\begin{requirement}{Node role}
+Each node in a multi-node system MUST have a declared role, dependency set, authority and degraded-state behavior.
+\end{requirement}
+
+\begin{requirement}{No authority cycle}
+A system MUST NOT contain a control-authority cycle that lacks a deterministic resolution when two or more participants disagree or fail simultaneously.
+\end{requirement}
+
+\begin{requirement}{End-to-end budget}
+A system MUST verify that selected profiles and topology meet required bandwidth, latency, timing, thermal and power budgets.
+\end{requirement}
+
+\begin{requirement}{Communication locality}
+A system SHOULD keep tightly coupled state, hard timing loops and high-rate intermediate data within one node unless measured evidence shows that the selected inter-node path meets the complete end-to-end budget.
+\end{requirement}
+
+\begin{requirement}{Bounded back-pressure}
+Every inter-node stream or request path MUST define queue limits, flow control, timeout behavior and the result when a producer or consumer becomes unavailable.
+\end{requirement}
+
+\begin{requirement}{State ownership}
+Mutable state shared logically between nodes MUST have a defined owner, replication rule, conflict policy and recovery behavior.
+\end{requirement}
+
+\section{Single-node and multi-node systems}
+
+A Journey system may contain one node. Multi-node composition is optional and should be used only when it provides a justified compute, trust, timing, service or fault boundary.
+
+\begin{requirement}{No unnecessary dependency}
+A single-node implementation MUST NOT require a peer node unless that dependency is declared by its role and product specification.
+\end{requirement}
+
+\JourneyScalePatternsDiagram
+
+\chapter{Supervision, recovery and service}
+
+\section{Supervisor authority}
+
+\begin{requirement}{Declared supervisor}
+A supervisor MUST identify the nodes and functions it may control. It MUST NOT exercise undeclared power, reset, recovery or update authority.
+\end{requirement}
+
+\begin{requirement}{Least authority}
+A product SHOULD grant each supervisor only the authority required for its role. Monitoring authority SHOULD remain separate from firmware-replacement authority where the threat model benefits.
+\end{requirement}
+
+\section{Recovery path}
+
+\begin{requirement}{Minimum recovery path}
+A profile requiring recovery MUST define the minimum signals, protocol, power state and trust conditions required to enter recovery and transfer a valid image or configuration.
+\end{requirement}
+
+\begin{requirement}{Recovery availability}
+A node MUST keep the required recovery path available in every failure state for which recovery is claimed, subject to documented physical damage and security exclusions.
+\end{requirement}
+
+\begin{requirement}{Recovery result}
+Recovery MUST end in a verified operational state, a verified safe state or a diagnosable failure. It MUST NOT leave an indefinite privileged session without product policy.
+\end{requirement}
+
+\JourneyRecoverySequenceDiagram
+
+\section{Firmware policy}
+
+\begin{requirement}{Accepted image}
+A product specification MUST define how a recovery authority determines whether firmware or configuration is acceptable. Security-sensitive products SHOULD use authenticity and integrity verification.
+\end{requirement}
+
+\begin{requirement}{Rollback policy}
+A product specification MUST define whether rollback is allowed, prevented or conditionally permitted. The recovery tool MUST report the policy result.
+\end{requirement}
+
+\begin{requirement}{Interrupted recovery}
+Loss of power, communication or supervisor availability during recovery MUST have a defined path back to recovery or another safe state.
+\end{requirement}
+
+\section{Service and replacement}
+
+\begin{requirement}{Service identification}
+A service process MUST be able to identify the installed component, hardware revision, supported profile and relevant firmware state before applying an update or replacement procedure.
+\end{requirement}
+
+\begin{requirement}{Configuration restoration}
+When a product restores configuration to a replacement component, it MUST verify that the configuration applies to the new identity, revision and capabilities.
+\end{requirement}
+
+\begin{requirement}{Service record}
+Material recovery, firmware replacement and compatibility failures SHOULD produce a record sufficient to diagnose repeated failures without exposing protected secrets.
+\end{requirement}
+
+\chapter{Security, safety and reliability}
+
+\section{Trust boundaries}
+
+\begin{requirement}{Untrusted component}
+A newly connected or replaced component MUST be treated as untrusted until product policy accepts its identity, profile and requested capabilities.
+\end{requirement}
+
+\begin{requirement}{Identity is not authorization}
+Recognition of a component identity MUST NOT by itself grant privileged control, confidential data access, firmware authority or unrestricted power.
+\end{requirement}
+
+\begin{requirement}{Defensive parsing}
+Discovery, control, update and diagnostic data MUST be parsed with explicit size, type, range, timing and resource limits.
+\end{requirement}
+
+\section{Privileged functions}
+
+\begin{requirement}{Privileged path}
+Debug, boot selection, recovery, firmware update and supervisor control MUST be protected according to the product threat model and physical-access assumptions.
+\end{requirement}
+
+\begin{requirement}{Credential handling}
+Credentials, device secrets and protected firmware material MUST NOT be exposed through ordinary discovery or unauthenticated diagnostics.
+\end{requirement}
+
+\section{Electrical and functional safety}
+
+\begin{requirement}{Safe failure}
+A single communication or software failure MUST NOT disable hardware protection required to prevent unsafe voltage, current, temperature or actuator behavior.
+\end{requirement}
+
+\begin{requirement}{No implied certification}
+Journey conformance MUST NOT be presented as functional-safety, electrical-safety, medical, automotive, industrial or regulatory certification.
+\end{requirement}
+
+\section{Fault handling}
+
+\begin{requirement}{Fault classification}
+A product specification MUST identify material faults and define whether each fault causes retry, degradation, isolation, reset, recovery, shutdown or service indication.
+\end{requirement}
+
+\begin{requirement}{Bounded retry}
+Automatic reset, rediscovery and recovery loops MUST have limits that prevent uncontrolled power cycling, wear, thermal stress or denial of service.
+\end{requirement}
+
+\begin{requirement}{Dependency-aware reset}
+A supervisor MUST account for downstream and upstream dependencies before resetting or removing power from a node.
+\end{requirement}
+
+\section{Diagnostics}
+
+\begin{requirement}{Diagnostic identity}
+Diagnostics MUST identify the specification release, profile, component identity, hardware revision, current state and failing requirement or operation where available.
+\end{requirement}
+
+\begin{requirement}{No false success}
+A tool or supervisor MUST NOT report startup, compatibility, update, recovery or test success until the required result has been verified.
+\end{requirement}
+
+\begin{requirement}{Protected diagnostics}
+Diagnostics MUST omit or redact credentials, secret keys and protected data that are not required to resolve the fault.
+\end{requirement}
+
+\begin{requirement}{Containment evidence}
+A product claiming that a node fault is contained MUST test representative memory, firmware, communication, timeout, reset and power faults and MUST record the observed effect on every dependent node.
+\end{requirement}
+
+\chapter{Versions and extensions}
+
+\section{Specification releases}
+
+\begin{requirement}{Specification identity}
+A conformant artifact MUST identify the Journey specification release to which its claim applies.
+\end{requirement}
+
+\begin{requirement}{Specification compatibility}
+A specification release MUST state whether it is backward compatible, conditionally compatible or incompatible with each supported earlier release.
+\end{requirement}
+
+\section{Profile versions}
+
+\begin{requirement}{Profile identity}
+A profile identifier and version MUST be unambiguous. A changed requirement MUST NOT be published under an unchanged version.
+\end{requirement}
+
+\begin{requirement}{Compatibility statement}
+Each profile release MUST state compatibility with relevant earlier versions and identify every behavior that requires negotiation, an adapter or rejection.
+\end{requirement}
+
+\section{Component revisions}
+
+\begin{requirement}{Revision visibility}
+A hardware or firmware revision that changes compatibility, power, control, recovery, timing or security behavior MUST be visible through product documentation and the profile-required identity mechanism.
+\end{requirement}
+
+\begin{requirement}{No silent substitution}
+A manufacturer or integrator MUST NOT substitute a component revision that changes declared behavior without updating the identity, compatibility information and affected test evidence.
+\end{requirement}
+
+\section{Extensions}
+
+\begin{requirement}{Extension isolation}
+An extension MUST use a defined identifier or namespace and MUST NOT change the meaning of an existing required field, signal, state or command.
+\end{requirement}
+
+\begin{requirement}{Unknown extension}
+An unknown optional extension MUST be safely ignored or reported as unavailable. An unknown required extension MUST cause a clear incompatibility result.
+\end{requirement}
+
+\begin{requirement}{Extension fallback}
+An implementation using an extension MUST define behavior when the other side does not support it. Required base-profile behavior MUST remain safe.
+\end{requirement}
+
+\section{Deprecation}
+
+\begin{requirement}{Deprecation record}
+Deprecation MUST identify the affected version, reason, replacement, migration path, support period and known adapter limitations.
+\end{requirement}
+
+\chapter{Conformance and testing}
+
+\section{Conformance classes}
+
+Journey defines the following conformance classes:
+
+\begin{description}
+  \JourneyDescriptionItem{Profile}
+  A complete and testable implementation profile that conforms to this specification.
+
+  \JourneyDescriptionItem{Compute node}
+  A node that conforms to this specification and every profile named in its claim.
+
+  \JourneyDescriptionItem{Module}
+  A module that conforms to this specification and every profile named in its claim.
+
+  \JourneyDescriptionItem{Supervisor}
+  A controller or tool that implements declared supervision, recovery or update behavior.
+
+  \JourneyDescriptionItem{System}
+  A complete topology whose integration, authority, lifecycle and failure behavior conform to this specification.
+
+  \JourneyDescriptionItem{Conformance tool}
+  A fixture or program that evaluates named requirements and reports reproducible evidence.
+\end{description}
+
+\begin{requirement}{Class-specific claim}
+A conformance claim MUST identify one or more classes and MUST NOT imply conformance for classes that were not evaluated.
+\end{requirement}
+
+\begin{requirement}{Profile dependency}
+A node, module or port claim MUST include at least one applicable profile. Architecture-only wording is insufficient for electrical or logical interoperability.
+\end{requirement}
+
+\section{Test coverage}
+
+\begin{requirement}{Required tests}
+A conformance test suite MUST cover every testable MUST and MUST NOT requirement applicable to the claimed class and profile.
+\end{requirement}
+
+\begin{requirement}{Negative tests}
+Testing MUST include invalid identity, incompatible version, malformed discovery, excessive resource request, timeout, interrupted transition and profile-defined electrical fault cases.
+\end{requirement}
+
+\begin{requirement}{Recovery test}
+A node claiming recovery MUST be tested with normal application firmware unavailable or invalid. The test MUST verify the complete path to a known result.
+\end{requirement}
+
+\begin{requirement}{Revision-specific evidence}
+Test evidence MUST identify hardware, firmware, fixture, profile and specification revisions. Evidence from one material revision MUST NOT be applied silently to another.
+\end{requirement}
+
+\begin{requirement}{Repeatable result}
+A conformance result MUST record procedure, environment, measured values, pass criteria, deviations and final outcome sufficiently for independent review.
+\end{requirement}
+
+\section{Interoperability testing}
+
+\begin{requirement}{Independent interoperability}
+A public profile SHOULD be tested with at least two independently developed implementations when it claims to enable an implementation ecosystem.
+\end{requirement}
+
+\begin{requirement}{Reference neutrality}
+A reference implementation MAY be used as test evidence. It MUST NOT replace profile requirements or make conformance depend on matching undocumented reference behavior.
+\end{requirement}
+
+\chapter{Implementation checklist}
+
+\section{Profile authority}
+
+\begin{itemize}
+  \item Publish a stable identifier, version, scope and responsible authority.
+  \item Define mechanical, electrical, power, control, discovery, data and recovery behavior.
+  \item Separate required and optional capabilities.
+  \item Define safe behavior for absent, invalid and incompatible connections.
+  \item Provide measurable conformance tests and negative cases.
+  \item Publish compatibility and deprecation information.
+\end{itemize}
+
+\section{Node and module designer}
+
+\begin{itemize}
+  \item State identity, revision, roles, profiles and limits.
+  \item Keep unknown and unpowered states electrically safe.
+  \item Implement deterministic reset, boot and recovery behavior.
+  \item Document power, timing, thermal and protection assumptions.
+  \item Expose diagnostics without exposing protected secrets.
+  \item Test interrupted startup, update and recovery.
+  \item Publish native design and service information required by the product.
+\end{itemize}
+
+\section{System integrator}
+
+\begin{itemize}
+  \item Define topology, roles, authority and dependencies.
+  \item Verify mechanical, electrical, power, thermal and data budgets.
+  \item Decide compatibility before enabling dependent behavior.
+  \item Define startup, shutdown, reset, recovery and replacement.
+  \item Protect privileged control and firmware paths.
+  \item Bound retry and fault escalation.
+  \item Record exact revisions and test evidence.
+\end{itemize}
+
+\clearpage
+\appendix
+
+\chapter{Theory of composition}
+
+\section{Separation of change}
+
+The Journey boundary is useful when compute, product functions and product mechanics change at different rates. A node can evolve without replacing every module. A module can change without redesigning the processor section. A complete product still owns the integration consequences.
+
+The architecture has four levels:
+
+\begin{enumerate}
+  \item stable architectural rules;
+  \item versioned implementation profiles;
+  \item physical nodes and modules;
+  \item complete products and systems.
+\end{enumerate}
+
+This separation prevents one implementation from becoming the definition of the architecture.
+
+\section{Single-node systems}
+
+A single-node system is the smallest Journey composition. One compute node owns the primary product role and connects to the modules required by the product.
+
+This model captures reuse, replacement and common tooling without adding distributed-system complexity.
+
+\section{Multi-node systems}
+
+A multi-node system assigns separate roles to independently controlled nodes. Useful boundaries include:
+
+\begin{itemize}
+  \item real-time control;
+  \item communications;
+  \item storage or media processing;
+  \item supervision and recovery;
+  \item security or trust isolation;
+  \item independently serviced capacity.
+\end{itemize}
+
+Multiple nodes are not automatically more reliable. Clear authority, dependency and failure rules are required.
+
+\JourneyLifecycleDiagram
+
+\chapter{Practical application}
+
+\section{Applying the architecture}
+
+A practical implementation program proceeds in this order:
+
+\begin{enumerate}
+  \item identify the product functions and expected reuse;
+  \item decide where a stable Journey boundary creates value;
+  \item select or define an implementation profile;
+  \item assign node, module and supervisor roles;
+  \item define topology, authority and trust;
+  \item calculate power, thermal, timing and data budgets;
+  \item implement safe startup and complete recovery;
+  \item publish compatibility information;
+  \item execute profile and system conformance tests.
+\end{enumerate}
+
+The first prototype should use one node, one simple module and one recovery controller. It should prove safe discovery and recovery after invalid application firmware before broader expansion.
+
+\section{Advantages}
+
+\begin{tabularx}{\textwidth}{@{}B{38mm}Y@{}}
+\toprule
+\JourneyTableHeader{Advantage} & \JourneyTableHeader{Architectural mechanism} \\
+\midrule
+Compute reuse & Product-specific hardware remains outside the common node. \\
+Parallel development & Profiles create explicit mechanical, electrical and logical boundaries. \\
+Repair and replacement & Components have identity, revision and compatibility information. \\
+Upgrade paths & Nodes and modules may evolve independently within a stable profile. \\
+Controlled scaling & Peer nodes add justified compute, trust or service roles. \\
+Common tooling & Reset, recovery, discovery and test behavior is defined and reusable. \\
+Supplier independence & Published profiles permit independent conformant implementations. \\
+Fault containment & Power and control boundaries make isolation and service behavior explicit. \\
+Reduced common-mode complexity & Roles may use smaller local boot and runtime stacks instead of one system-wide stack. \\
+Predictable local work & Tight timing and state remain within a measured local execution domain. \\
+Proportional power & Supervisory and essential roles may remain active while other nodes are disabled. \\
+\bottomrule
+\end{tabularx}
+
+\section{Trade-offs}
+
+\begin{tabularx}{\textwidth}{@{}B{38mm}Y@{}}
+\toprule
+\JourneyTableHeader{Trade-off} & \JourneyTableHeader{Engineering consequence} \\
+\midrule
+Connector boundary & Adds area, cost, protection and signal-integrity constraints. \\
+Profile governance & Requires durable requirements, versioning and conformance tests. \\
+Power coordination & Adds sequencing, inrush, back-power and fault-isolation work. \\
+Software coordination & Adds discovery, role assignment, updates and diagnostics. \\
+Security surface & Adds privileged control and recovery paths that require protection. \\
+Manufacturing flow & May add assemblies, test fixtures and inventory relationships. \\
+Compatibility lifecycle & Requires disciplined handling of optional features and old revisions. \\
+Inter-node latency & Requires work to be partitioned around communication locality and measured link budgets. \\
+Distributed state & Requires explicit ownership, replication and conflict handling. \\
+\bottomrule
+\end{tabularx}
+
+The architecture is valuable when reuse, fault containment, predictable local behavior, independent evolution, serviceability or proportional power outweigh these costs.
+
+\chapter{Application domains}
+
+\JourneyUseCaseDiagram
+
+\section{Portable and human-facing systems}
+
+Products can share a compute node while using different display, input, radio, battery, sensor and enclosure modules. The architecture does not prescribe a user-interface framework or operating system.
+
+\section{Embedded and industrial systems}
+
+Nodes can separate general compute, real-time control, field interfaces, sensing and actuation. A safety-related product still requires an independent safety process and applicable certification.
+
+\section{Network, storage and service systems}
+
+Management, networking, storage, control and acceleration roles can have different hardware and service lifecycles. A profile must meet the real bandwidth and latency needs of each boundary.
+
+\section{Development and test systems}
+
+Standard control and recovery behavior supports reusable flashing tools, power measurement, automated fault injection, production fixtures and educational platforms.
+
+\section{Managed and server systems}
+
+Journey may be implemented with compute platforms and connectors appropriate to managed appliances, chassis and server systems. Nodes may provide supervision, service, monitoring, control, storage, networking or application roles. The architecture does not impose embedded-class limits.
+
+\chapter{Advanced capabilities}
+
+The following capabilities are possible when a profile and product explicitly implement them.
+
+\section{Out-of-band restoration}
+
+A supervisor can restore a node whose normal firmware does not start. This supports sealed products, remote service and automated recovery tests.
+
+\section{Cross-node supervision}
+
+A node can monitor another node's identity, boot result, liveness and power behavior. Product policy can isolate, restart, recover or leave the failed node disabled.
+
+\section{Role-specialized nodes}
+
+Related node hardware can perform different roles through provisioning and firmware. This can reduce hardware variants while preserving separate update and fault domains.
+
+\section{Heterogeneous compute}
+
+Connected nodes may use different processors or implementation technologies. Journey compatibility exists at the declared profile boundary, not at the instruction-set level.
+
+\section{Maintenance domains}
+
+Product functions can be grouped so that one node or module may be powered down, replaced or updated without disturbing unrelated functions. The physical power and control design must support the intended isolation.
+
+\section{Staged expansion}
+
+A product can reserve conformant ports for later modules or capacity. Unused expansion must remain electrically safe and must not create an uncontrolled privileged path.
+
+\section{Architecture bridges}
+
+A bridge can connect profile generations or adapt a conformant component to a legacy interface. It should declare every preserved, limited and unavailable capability.
+
+\section{Reproducible recovery testing}
+
+A test controller can automate power interruption, invalid boot images, reset timing, recovery entry, image replacement and post-recovery verification. This makes recovery a measurable property rather than an undocumented service procedure.
+
+\clearpage
+\chapter*{Supporting documents}
+\addcontentsline{toc}{chapter}{Supporting documents}
+
+The following publication types complete a Journey release:
+
+\begin{description}
+  \JourneyDescriptionItem{Core architecture specification}
+  The stable requirements in this document.
+
+  \JourneyDescriptionItem{Implementation profiles}
+  Exact mechanical, electrical, power, control, discovery, data, recovery and test contracts.
+
+  \JourneyDescriptionItem{Conformance suites}
+  Fixtures, procedures, expected results and evidence formats.
+
+  \JourneyDescriptionItem{Component specifications}
+  Identity, limits, revisions, implementation details and product-specific requirements.
+
+  \JourneyDescriptionItem{Architecture decision records}
+  Rationale for material changes, compatibility decisions and deprecations.
+\end{description}
+
+\JourneyBackMatter
+
+\end{document}
