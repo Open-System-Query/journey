@@ -23,20 +23,20 @@ Inter-node latency affects only work that crosses a node boundary. Tight control
 
 ## Documentation
 
-- [Core architecture specification](Docs/journey-specification.pdf)
+- [Architecture specification](Docs/journey-specification.pdf)
 
 Published PDFs are kept in [`Docs`](Docs). The editable LaTeX files remain in [`Source/docs`](Source/docs).
 
 ## Repository
 
-- [`Source/docs/specification`](Source/docs/specification): core architecture specification
+- [`Source/docs/specification`](Source/docs/specification): architecture specification
 - [`Source/docs/shared`](Source/docs/shared): publication style, metadata and TikZ diagrams
 - [`Source/docs/assets`](Source/docs/assets): publication assets
 - [`Docs`](Docs): published documents
 
-## Use the specification
+## Implementation
 
-The core specification is processor, operating-system and product independent. Implementation profiles define exact mechanical, electrical, control, discovery, data and recovery contracts.
+The architecture specification is processor, operating-system and product independent. Implementation profiles define exact mechanical, electrical, control, discovery, data and recovery contracts.
 
 ## License
 

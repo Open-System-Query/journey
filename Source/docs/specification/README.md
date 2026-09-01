@@ -1,4 +1,4 @@
-# Journey Core Architecture Specification
+# Journey Architecture Specification
 
 The binding requirements for nodes, ports, modules, supervisors, profiles and systems.
 
